@@ -45,6 +45,8 @@ pub enum MailEvent {
     WarmImages { plans: Vec<PhotoPlan> }
     WakeAt { at: u64 }
     IdleNudge
+    /// Messages held so far of a folder being read (fetch_meter.blood).
+    Progress { folder: str, done: u64, total: u64 }
     Ready
     Sessions { online: bool, authorized: Vec<str>, incoming: Vec<str>, writable: Vec<str>, signed: Vec<str>, blocked: Vec<str> }
     Answer { result: str }
@@ -436,10 +438,14 @@ priv fn local_loop(path: str, demo: bool, setup: bool, auto_online: bool, initia
                 continue
             }
             .FolderRead { account, folder } => if demo { "{\"err\":\"Invalid\"}" } else {
-                let answer = read_folder(mut db, logins, account, folder)
+                let answer = read_folder(mut db, logins, account, folder, { done, total =>
+                    let _ = tx.try_send(.Progress { folder: folder.clone(), done, total })
+                })
                 if online_now && profile_dir != "" && kc_is_auth_error(answer) &&
                     kc_refresh_account(mut db, profile_dir, mut logins, account, true) {
-                    read_folder(mut db, logins, account, folder)
+                    read_folder(mut db, logins, account, folder, { done, total =>
+                        let _ = tx.try_send(.Progress { folder: folder.clone(), done, total })
+                    })
                 } else { answer }
             }
             .UploadDraft { account, id, revision } => if demo { "{\"err\":\"Invalid\"}" } else {

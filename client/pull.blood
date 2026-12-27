@@ -125,7 +125,10 @@ fn imap_resume(progress: post.SyncProgress) -> str {
     if progress.resetting { "${progress.validity}:0:0" } else { progress.checkpoint.clone() }
 }
 
-fn pull_imap(mut db: sqlite.Db, mut link: provider.ImapLink, login: SignIn, mut result: Transfer)
+/// `tell` hears how many of the folder's messages are held and how many there will be, when
+/// enough of them are new to be worth showing (fetch_meter.blood).
+fn pull_imap(mut db: sqlite.Db, mut link: provider.ImapLink, login: SignIn, mut result: Transfer,
+             tell: (u64, u64) -> ())
     needs { sqlite.SqliteSys, provider.MailWire, std.sys.Clock }
     fails { sqlite.SqliteError, post.Fault, provider.ProviderError } {
     let places: Vec<post.Place> = []
@@ -161,6 +164,17 @@ fn pull_imap(mut db: sqlite.Db, mut link: provider.ImapLink, login: SignIn, mut 
     let changes = if login.item_limit != 0 { pull_imap_newest_first(pulled.page.changes) } else { pulled.page.changes.clone() }
     let fetched: u64 = 0
     let paused = false
+    let fresh: u64 = 0
+    let gone: u64 = 0
+    for change in changes {
+        if change is .Present { .. } { fresh += 1 }
+        if change is .Removed(_) { gone += 1 }
+    }
+    // A listing started over names every message again, so nothing held counts yet.
+    let held: u64 = if pulled.reset || known.len() < gone { 0 } else { known.len() - gone }
+    let telling = fresh >= FETCH_METER_MIN
+    let told_ns: u64 = std.sys.Clock.now()
+    if telling { tell(held, held + fresh) }
     for change in changes {
         match change {
             .Present { key, .. } => {
@@ -169,6 +183,13 @@ fn pull_imap(mut db: sqlite.Db, mut link: provider.ImapLink, login: SignIn, mut 
                 fetched += 1
                 batch.items.push(move item)
                 if revisit.len() > 0 { skip_visited(mut revisit, key) }
+                if telling {
+                    let now = std.sys.Clock.now()
+                    if now >= told_ns + FETCH_METER_EVERY_NS || fetched == fresh {
+                        told_ns = now
+                        tell(held + fetched, held + fresh)
+                    }
+                }
             }
             .Flags { key, unread, starred } => {
                 // Present and Flags arrive together for new UIDs. The body

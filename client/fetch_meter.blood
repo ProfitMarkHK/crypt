@@ -1,0 +1,81 @@
+/// How far a folder's download has got. Opening an IMAP folder reads all of it at once, and only
+/// one request is in flight, so any list opened meanwhile waits for it too. The mail worker says
+/// how many messages it holds as it reads (`MailEvent.Progress`); the list's empty page and the
+/// line at its foot show it. Nothing here is stored or sent anywhere.
+namespace crypt
+
+/// A check that brings fewer new messages than this shows no numbers: it is over at once.
+pub const FETCH_METER_MIN: u64 = 10
+/// The least time between two reports from the mail worker.
+pub const FETCH_METER_EVERY_NS: u64 = 250_000_000
+const FETCH_BAR_W: f32 = 220.0
+const FETCH_BAR_H: f32 = 4.0
+
+/// The numbers of the folder read in flight; `total` is 0 until the first report.
+pub struct FetchMeter {
+    folder: str = ""
+    done: u64 = 0
+    total: u64 = 0
+}
+
+/// Part done, 0 to 1. A server's counts can move under a long read, so it never passes 1.
+fn fetch_part(done: u64, total: u64) -> f32 {
+    if total == 0 { return 0.0 }
+    if done >= total { return 1.0 }
+    done.to_f32() / total.to_f32()
+}
+
+fn fetch_count(done: u64, total: u64) -> str {
+    let have = std.num.min<u64>(done, total)
+    "${fmt_count(have)} of ${fmt_count(total)} messages"
+}
+
+/// The folder being read now and whether it is the list's own place; `None` with no read in flight.
+fn fetch_reading(s: Shell) -> Option<(str, bool)> {
+    let .Some(r) = s.net.flying else { return .None }
+    let .FolderRead { folder, scope, .. } = r.kind else { return .None }
+    .Some((first_words(folder, 48), scope != "" && scope == s.list.scope && !s.search.open))
+}
+
+/// Whether the list's empty page is about the read in flight: the place it shows is the one being
+/// read, or its own mail is waiting behind that read.
+fn fetch_fills_page(s: Shell) -> bool {
+    let .Some((_, here)) = fetch_reading(s) else { return false }
+    if here { return true }
+    s.fetching.total != 0 && s.list.loading && s.clock.now_ms >= s.list.asked_ms + 300
+}
+
+fn fetch_bar(mut v: ui.View<Act>, k: Look, part: f32) {
+    let track = v.open_row("fetch_track", ui.Box { w: .Fixed(FETCH_BAR_W), h: .Fixed(FETCH_BAR_H), gap: 0.0 })
+    v.decorative()
+    paper.v_style(mut v, ui.Style { corners: .Capsule, bg: .Some(k.hair) })
+    let fill = v.open_col("fetch_fill", ui.Box { w: .Fixed(FETCH_BAR_W * part), h: .Fill, gap: 0.0 })
+    paper.v_style(mut v, ui.Style { corners: .Capsule, bg: .Some(k.accent) })
+    v.end(move fill)
+    v.end(move track)
+}
+
+/// The empty page's words, count and bar while a folder is read.
+fn fetch_page(mut v: ui.View<Act>, s: Shell, k: Look) {
+    let .Some((name, _)) = fetch_reading(s) else { return }
+    if s.fetching.total == 0 {
+        pane_words(mut v, "words", "Checking ${name}…", PT_CONTROL, ui.FACE_REGULAR, k.faint)
+        return
+    }
+    pane_words(mut v, "words", "Downloading ${name}", PT_CONTROL, ui.FACE_REGULAR, k.muted)
+    v.spacer("air", .Fill, .Fixed(6.0))
+    pane_words(mut v, "count", fetch_count(s.fetching.done, s.fetching.total), PT_CONTROL, ui.FACE_REGULAR, k.faint)
+    v.spacer("air2", .Fill, .Fixed(12.0))
+    let row = v.open_row("fetch_bar", ui.Box { w: .Fill, h: .Fixed(FETCH_BAR_H), gap: 0.0 })
+    v.spacer("l", .Fill, .Fixed(1.0))
+    fetch_bar(mut v, k, fetch_part(s.fetching.done, s.fetching.total))
+    v.spacer("r", .Fill, .Fixed(1.0))
+    v.end(move row)
+}
+
+/// The words for the line at the list's foot while its rows stay; "" when there is nothing to say.
+fn fetch_foot(s: Shell) -> str {
+    if s.fetching.total == 0 { return "" }
+    let .Some((name, _)) = fetch_reading(s) else { return "" }
+    "Downloading ${name}: ${fetch_count(s.fetching.done, s.fetching.total)}"
+}

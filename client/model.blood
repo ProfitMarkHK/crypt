@@ -840,6 +840,8 @@ pub struct Clock {
 /// The whole app. Implements `ui.App<Act>` (shell.blood).
 pub struct Shell {
     returning: Returning = Returning {}
+    /// How far the folder read in flight has got (fetch_meter.blood).
+    fetching: FetchMeter = FetchMeter {}
     /// The views mouse Back left, for mouse Forward (trail.blood).
     trail: Trail = Trail {}
     sys: SystemDesk = SystemDesk {}
