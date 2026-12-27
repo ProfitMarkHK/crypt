@@ -397,7 +397,7 @@ fn pane_list(mut v: ui.View<Act>, s: Shell, k: Look, m: Metrics) {
         // rows on screen run out. While the service is down the notice has said why.
         let waiting = s.list.paging && at.end >= s.rows.len()
         let failed = s.list.fault.len() > 0 && !s.net.down
-        if waiting || failed { pane_foot(mut v, s, k, failed) }
+        if waiting || failed || fetch_foot(s) != "" { pane_foot(mut v, s, k, failed) }
     }
     v.end(move pane)
 }
@@ -639,6 +639,8 @@ fn pane_state(mut v: ui.View<Act>, s: Shell, k: Look, m: Metrics) {
         pane_key_words(mut v, 30.0)
         v.spacer("r", .Fill, .Fixed(1.0))
         v.end(move again)
+    } else if fetch_fills_page(s) {
+        fetch_page(mut v, s, k)
     } else if s.list.loading || !s.list.loaded {
         // Nothing until the folders are known: the first frames stay still.
         // And nothing for the first moment after: a place that answers at once never flashes it.
@@ -721,7 +723,8 @@ fn pane_foot(mut v: ui.View<Act>, s: Shell, k: Look, failed: bool) {
         let _ = key_button(mut v, "retry", "Try again", 28.0, s, Act.Refresh)
         pane_key_words(mut v, 28.0)
     } else {
-        label(mut v, "words", "Loading more…", font(PT_META, ui.FACE_REGULAR), k.faint)
+        let fetching = fetch_foot(s)
+        label(mut v, "words", if fetching != "" { fetching } else { "Loading more…" }, font(PT_META, ui.FACE_REGULAR), k.faint)
     }
     v.end(move chip)
     v.spacer("r", .Fill, .Fixed(1.0))

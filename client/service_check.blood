@@ -73,7 +73,7 @@ fn check_stream(mut db: sqlite.Db, session: SignIn, sent: bool) -> str
             [.Text(login.account.clone())])?
         let .Some(name) = folder else { return "" }
         let account = login.account.clone()
-        let result = read_folder(mut db, [move login], account, name)
+        let result = read_folder(mut db, [move login], account, name, { _, _ => () })
         return if result.starts_with("{\"ok\":") { "" } else { result.clone() }
     }
     if login.kind == "imap" { login.folder = "INBOX" }

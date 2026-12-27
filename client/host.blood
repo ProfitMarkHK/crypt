@@ -78,6 +78,9 @@ priv fn receive_mail(mut p: Pump, mut s: Shell, event: MailEvent) needs { Native
         .IdleNudge => {
             if s.automatic { s.next_incoming = 1 }
         }
+        .Progress { folder, done, total } => {
+            s.fetching = FetchMeter { folder: folder.clone(), done, total }
+        }
         .Ready => {
             p.ready = true
             if p.reconnecting {
@@ -96,6 +99,7 @@ priv fn receive_mail(mut p: Pump, mut s: Shell, event: MailEvent) needs { Native
         }
         .Answer { result } => {
             p.waiting = false
+            s.fetching = FetchMeter {}
             if p.resuming {
                 p.resuming = false
                 place_received(mut s, result)
@@ -118,6 +122,7 @@ priv fn receive_mail(mut p: Pump, mut s: Shell, event: MailEvent) needs { Native
         .Notice { frame } => notice(mut s, frame)
         .Stopped { fault } => {
             p.fault = fault.clone()
+            s.fetching = FetchMeter {}
             p.reconnecting = false
             p.checking = false
             if !p.waiting && s.net.queue.len() == 0 { notice(mut s, "{\"type\":\"stopped\"}") }

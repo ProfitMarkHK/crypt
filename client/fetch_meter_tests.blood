@@ -1,0 +1,33 @@
+namespace crypt
+
+fn fetch_test_shell(scope: str) -> Shell {
+    let s = Shell {}
+    s.list.scope = "box:big"
+    s.net.flying = .Some(Req { kind: .FolderRead { account: "a", folder: "Big", scope: scope.clone() } })
+    s
+}
+
+test "fetch meter counts never pass the total" {
+    assert fetch_part(0, 0) == 0.0
+    assert fetch_part(1, 2) == 0.5
+    assert fetch_part(9, 3) == 1.0
+    assert fetch_count(640, 2308) == "640 of 2,308 messages"
+    assert fetch_count(12, 10) == "10 of 10 messages"
+}
+
+test "fetch meter fills the page of the folder being read, and of a list waiting behind it" {
+    let none = Shell {}
+    assert !fetch_fills_page(none)
+    let here = fetch_test_shell("box:big")
+    assert fetch_fills_page(here)
+    let other = fetch_test_shell("box:other")
+    other.list.loading = true
+    other.list.asked_ms = 1000
+    other.clock.now_ms = 2000
+    assert !fetch_fills_page(other)
+    other.fetching = FetchMeter { folder: "Big", done: 5, total: 50 }
+    assert fetch_fills_page(other)
+    assert fetch_foot(other) == "Downloading Big: 5 of 50 messages"
+    other.net.flying = .None
+    assert fetch_foot(other) == ""
+}

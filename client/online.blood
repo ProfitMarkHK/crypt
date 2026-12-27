@@ -282,7 +282,7 @@ pub fn connected_request(mut db: sqlite.Db, mut sessions: Vec<SignIn>, command: 
 /// A folder check uses the selected IMAP account's existing login, but never
 /// changes its normal inbox, clears an inbox failure or modifies its rights.
 /// Resolve the name twice: against the account directory and today's LIST.
-fn read_folder(mut db: sqlite.Db, sessions: Vec<SignIn>, account: str, name: str) -> str
+fn read_folder(mut db: sqlite.Db, sessions: Vec<SignIn>, account: str, name: str, tell: (u64, u64) -> ()) -> str
     needs { sqlite.SqliteSys, provider.MailWire, std.sys.Clock } {
     try {
         let path = post.path_state(db)
@@ -303,7 +303,7 @@ fn read_folder(mut db: sqlite.Db, sessions: Vec<SignIn>, account: str, name: str
             let link = provider.imap_open(server, auth, provider.WireLimits {}, provider.ImapLimits {})?
             defer provider.ImapLink.close(move link)
             let result = Transfer {}
-            pull_imap(mut db, mut link, login, mut result)?
+            pull_imap(mut db, mut link, login, mut result, tell)?
             return "{\"ok\":\"Configured\"}"
         }
         "{\"err\":\"AuthRequired\"}"

@@ -178,7 +178,7 @@ priv fn exchange_mail(mut db: sqlite.Db, login: SignIn, pull: bool, pick: Option
             defer provider.ImapLink.close(move link)
             if pull {
                 prepare_pull(mut db, login)?
-                pull_imap(mut db, mut link, login, mut result)?
+                pull_imap(mut db, mut link, login, mut result, { _, _ => () })?
             } else {
                 apply_imap(mut db, mut link, login, mut result)?
                 if login.send { deliver_smtp(mut db, login, mut result)? }
